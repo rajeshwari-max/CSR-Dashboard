@@ -100,7 +100,7 @@ export function AiInsightsView() {
     } catch {
       setThread((current) => [
         ...current,
-        { role: "assistant", text: "The request failed. Check the server logs and your LLM key configuration." },
+        { role: "assistant", text: "The request failed. Please try again or check the server logs." },
       ]);
     } finally {
       setAsking(false);
@@ -406,9 +406,7 @@ export function AiInsightsView() {
           <div>
             <CardTitle>Natural Language Search</CardTitle>
             <CardDescription>
-              {data?.llm.available
-                ? `Answered free by the built-in engine first; ${data.llm.model} steps in automatically for questions it can't answer reliably (explanations, comparisons, partners, unspent CSR)`
-                : "Answers use the current filter selection"}
+              Answers are calculated from loaded CSR records and the current filters. Ambiguous or unsupported questions ask for clarification. Chat uses no external AI API.
             </CardDescription>
           </div>
         </CardHeader>

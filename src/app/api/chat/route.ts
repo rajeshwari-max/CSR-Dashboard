@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 
-import { buildChatFactPack, GREETING_REPLY, routeQuestion } from "@/lib/chat-router";
-import { getDataset } from "@/lib/dataset";
-import { answerQuestion as askLlm, cachedLlm, llmAvailable, llmModel } from "@/lib/llm";
+import { GREETING_REPLY, routeQuestion } from "@/lib/chat-router";
 import { answerQuestion as askLocal, nlqCapabilities } from "@/lib/nlq";
-import { describeFilters, paramsToFilters } from "@/lib/query";
+import { retrieveLocally } from "@/lib/local-retrieval";
+import { paramsToFilters } from "@/lib/query";
 import { handleRouteError } from "../_lib";
 
 export const dynamic = "force-dynamic";
@@ -13,11 +12,8 @@ export const maxDuration = 30;
 /**
  * POST /api/chat  { question, filters }
  *
- * Answers from the built-in query engine first: it needs no API key, replies in
- * about a millisecond, and every figure it quotes is computed from the fact
- * table rather than generated. An LLM is only consulted when the question falls
- * the engine is known to get wrong (see lib/chat-router.ts) *and* a key is
- * configured — and then through a 24 h cache and a daily limit.
+ * Answers come only from local, deterministic retrieval over loaded CSR data.
+ * Unsupported or ambiguous shapes abstain rather than call an external model.
  */
 export async function POST(request: Request) {
   try {
@@ -28,6 +24,8 @@ export async function POST(request: Request) {
     }
 
     const filters = paramsToFilters(new URLSearchParams(body.query ?? ""));
+    const retrieved = retrieveLocally(question, filters);
+    if (retrieved) return NextResponse.json({ available: true, answer: retrieved.answer, facts: retrieved.facts, model: "local CSR retrieval", source: "deterministic", understood: retrieved.understood });
     const local = askLocal(question, filters);
     const route = routeQuestion(question, local);
 
@@ -36,7 +34,7 @@ export async function POST(request: Request) {
     }
 
     // 1. The built-in engine can answer this shape correctly: free, instant, exact.
-    if (route.use === "engine" || !llmAvailable()) {
+    if (route.use === "engine") {
       return NextResponse.json({
         available: true,
         answer: local.answer,
@@ -47,34 +45,12 @@ export async function POST(request: Request) {
       });
     }
 
-    // 2. A shape the engine gets wrong: the model answers, from a fact pack
-    //    built for this question, through the 24 h cache and the daily limit.
-    const scope = describeFilters(filters) || "All companies, all years";
-    const key = `chat:${getDataset().generatedAt}:${llmModel()}:${question.toLowerCase().replace(/\s+/g, " ")}:${body.query ?? ""}`;
-    const result = await cachedLlm(key, () => askLlm(question, buildChatFactPack(question, filters, scope)));
-
-    if (!result) {
-      return NextResponse.json({
-        available: true,
-        answer:
-          local.answer +
-          "\n\n(Today's AI question limit has been reached, so this answer comes from the built-in engine and may be partial. It resets at midnight.)",
-        facts: local.facts,
-        model: "built-in query engine",
-        source: "deterministic",
-        limited: true,
-        route: route.reason,
-      });
-    }
-
+    // 2. Unknown shapes abstain instead of silently changing the question.
     return NextResponse.json({
       available: true,
-      answer: result.text,
-      facts: {},
-      model: llmModel(),
-      source: "llm",
-      cached: result.cached,
-      route: route.reason,
+      answer: "I cannot answer that reliably from the available CSR records. Please name a company, sector, domain, state or district, and specify a metric and financial year if needed. I can calculate spend, project and company counts, comparisons, trends, averages, and company-annexure unspent CSR.",
+      facts: { supports: nlqCapabilities(), reason: route.reason },
+      model: "local CSR retrieval", source: "deterministic", understood: false,
     });
   } catch (error) {
     return handleRouteError(error);
