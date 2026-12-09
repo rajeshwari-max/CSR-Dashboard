@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 
-import { GREETING_REPLY, routeQuestion } from "@/lib/chat-router";
+import { buildChatFactPack, GREETING_REPLY, routeQuestion } from "@/lib/chat-router";
+import { cachedLlm, answerQuestion as askModel, llmAvailable, llmModel } from "@/lib/llm";
+import { getDataset } from "@/lib/dataset";
 import { answerQuestion as askLocal, nlqCapabilities } from "@/lib/nlq";
 import { retrieveLocally } from "@/lib/local-retrieval";
-import { paramsToFilters } from "@/lib/query";
+import { describeFilters, paramsToFilters } from "@/lib/query";
 import { handleRouteError } from "../_lib";
 
 export const dynamic = "force-dynamic";
@@ -12,8 +14,8 @@ export const maxDuration = 30;
 /**
  * POST /api/chat  { question, filters }
  *
- * Answers come only from local, deterministic retrieval over loaded CSR data.
- * Unsupported or ambiguous shapes abstain rather than call an external model.
+ * Exact calculations use local retrieval. An optional model explains facts
+ * already computed from the loaded data when local retrieval cannot answer.
  */
 export async function POST(request: Request) {
   try {
@@ -45,7 +47,27 @@ export async function POST(request: Request) {
       });
     }
 
-    // 2. Unknown shapes abstain instead of silently changing the question.
+    // Unknown shapes can use the paid API only when explicitly enabled.
+    if (process.env.CHAT_API_ENABLED === "true" && llmAvailable()) {
+      try {
+        const scope = describeFilters(filters) || "All companies, all years";
+        const pack = buildChatFactPack(question, filters, scope);
+        const result = await cachedLlm(
+          `chat:${getDataset().generatedAt}:${llmModel()}:${body.query ?? ""}:${question.toLowerCase()}`,
+          () => askModel(question, pack),
+        );
+        if (result?.text) {
+          return NextResponse.json({
+            available: true, answer: result.text, facts: { scope, source: "Loaded CSR dataset" },
+            model: llmModel(), source: "llm", cached: result.cached,
+          });
+        }
+      } catch (error) {
+        console.error("[chat] Model request failed", error instanceof Error ? error.message : "unknown error");
+      }
+    }
+
+    // If the API is absent, limited or unavailable, ask for a supported query.
     return NextResponse.json({
       available: true,
       answer: "I cannot answer that reliably from the available CSR records. Please name a company, sector, domain, state or district, and specify a metric and financial year if needed. I can calculate spend, project and company counts, comparisons, trends, averages, and company-annexure unspent CSR.",

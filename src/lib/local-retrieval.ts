@@ -67,7 +67,8 @@ function yearInQuestion(question: string): string | null {
 }
 
 export function retrieveLocally(question: string, filters: Filters): NlqAnswer | null {
-  if (/\b(why|cause[sd]?|reason|recommend|suggest|should|predict)\b/i.test(question)) return unknown("The records show what was reported, but do not establish causes, recommendations or future outcomes. Ask for a measurable comparison or trend instead.");
+  // Explanations and suggestions are routed to the optional model with a
+  // computed fact pack; this local module only returns verified calculations.
   if (/\b(more than|less than|greater than|fewer than|above|below|over|under|at least|at most|exceed)\s*₹?\s*\d/i.test(question)) return unknown("Numeric threshold filtering is not supported in this question yet. Set the CSR Amount filter, then ask again.");
   if ([...question.matchAll(/20\d{2}\s*[-–/]\s*\d{2,4}/g)].length > 1) return unknown("Select the requested financial years in the Year filter, then ask again.");
   const year = yearInQuestion(question);

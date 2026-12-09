@@ -53,8 +53,11 @@ too if you'd rather not keep the source workbook in the repo.
 | Variable | Value | Purpose |
 | --- | --- | --- |
 | `APP_PASSWORD` | pick something strong | The shared password. **Required** — leaving it blank disables the gate entirely. |
-| `LLM_API_KEY` | *(optional)* | Enables AI narration + the chat box. Everything else works without it. |
-| `LLM_PROVIDER` | `anthropic` or `openai` | Only if you set a key. |
+| `LLM_API_KEY` | Your private OpenAI API key | Enables optional AI narration and, when switched on, chat explanations. Set it in Render Environment, never in Git. |
+| `LLM_PROVIDER` | `openai` | Uses the OpenAI Responses API. |
+| `LLM_MODEL` | `gpt-6-luna` | Chat model. |
+| `CHAT_API_ENABLED` | `true` | Sends only questions the local engine cannot answer to the API. Leave `false` to keep chat local. |
+| `LLM_DAILY_LIMIT` | `100` | Approximate model calls per day per running server process; set an API-side spending limit for a firm cap. |
 
 4. **Create** → first build takes 5–10 minutes.
 

@@ -406,7 +406,7 @@ export function AiInsightsView() {
           <div>
             <CardTitle>Natural Language Search</CardTitle>
             <CardDescription>
-              Answers are calculated from loaded CSR records and the current filters. Ambiguous or unsupported questions ask for clarification. Chat uses no external AI API.
+              CSR figures come from the loaded records and current filters. Supported calculations run locally; when enabled, AI helps explain other questions using a data fact pack. If the data cannot support an answer, ask a more specific question.
             </CardDescription>
           </div>
         </CardHeader>

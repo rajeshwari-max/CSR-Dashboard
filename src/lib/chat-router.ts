@@ -13,6 +13,7 @@ import { buildSummary, getDataset } from "@/lib/dataset";
 import { buildFactPack } from "@/lib/insights";
 import { findCompany, type NlqAnswer } from "@/lib/nlq";
 import { buildPolicyInsights } from "@/lib/policy";
+import { canScopeAnnexureFinancials } from "@/lib/annexure-scope";
 import type { Filters } from "@/types";
 
 export type Route =
@@ -122,7 +123,7 @@ export function buildChatFactPack(question: string, filters: Filters, scope: str
   try {
     const policy = buildPolicyInsights(filters);
     pack.ownership = policy.ownership.map((row) => ({ name: row.name, spend: row.value, share: row.share, companies: row.companies, projects: row.count }));
-    if (policy.financials) {
+    if (policy.financials && canScopeAnnexureFinancials(filters)) {
       const f = policy.financials;
       pack.annexureFinancials = {
         source: "Companies' annual CSR reports (NSE filings)",
