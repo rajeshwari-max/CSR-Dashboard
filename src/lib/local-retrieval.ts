@@ -113,11 +113,22 @@ export function retrieveLocally(question: string, filters: Filters): NlqAnswer |
   if (comparison) {
     if (entities.length !== 2 || entities[0].kind !== entities[1].kind) return unknown("For a comparison, name exactly two companies, states, sectors, domains or districts of the same type.");
     const [a, b] = entities.map((entity) => ({ entity, summary: buildSummary(entityFilters(base, entity), 0) }));
-    const metric = /\b(projects|project count)\b/i.test(question) ? "projects" : /\b(companies|company count)\b/i.test(question) ? "companies" : "spent";
+    // "Livelihood Enhancement Projects" is a domain name, not a request for
+    // project counts. Only explicit count wording should change the metric.
+    const metric = /\b(how many|number of|count of|project count|projects? reported)\b/i.test(question) && /\bprojects?\b/i.test(question)
+      ? "projects" : /\b(company count|number of companies|how many companies)\b/i.test(question) ? "companies" : "spent";
     const pick = (item: typeof a) => metric === "projects" ? item.summary.kpis.projectCount : metric === "companies" ? item.summary.kpis.companyCount : item.summary.kpis.totalSpend;
     const av = pick(a), bv = pick(b), difference = av - bv;
     const fmt = (n: number) => metric === "spent" ? money(n) : new Intl.NumberFormat("en-IN").format(n);
     const period = year ?? (base.years.length ? base.years.join(", ") : "the default reporting period");
+    if (/\b(over time|trend|each year|year by year|yearly|over the (?:last|past) (?:five|5) years)\b/i.test(question)) {
+      const years = [...new Set([...a.summary.trend, ...b.summary.trend].map((point) => point.year))].sort().slice(-5);
+      const aByYear = new Map(a.summary.trend.map((point) => [point.year, point]));
+      const bByYear = new Map(b.summary.trend.map((point) => [point.year, point]));
+      const pickYear = (point: typeof a.summary.trend[number] | undefined) => metric === "projects" ? point?.projects ?? 0 : metric === "companies" ? point?.companies ?? 0 : point?.spend ?? 0;
+      const lines = years.map((y) => `${y}: ${a.entity.name} ${fmt(pickYear(aByYear.get(y)))}; ${b.entity.name} ${fmt(pickYear(bByYear.get(y)))}`);
+      return { understood: true, answer: `${a.entity.name} vs ${b.entity.name} by financial year (${metric === "spent" ? "CSR spent, ₹ Cr" : metric}):\n${lines.map((line) => `• ${line}`).join("\n")}\nSource: MCA project-level filings.`, facts: { metric, comparison: [{ name: a.entity.name, trend: a.summary.trend }, { name: b.entity.name, trend: b.summary.trend }], years, source: "MCA project-level filings" } };
+    }
     return { understood: true, answer: `${a.entity.name}: ${fmt(av)}; ${b.entity.name}: ${fmt(bv)} (${metric}, ${period}). ${difference === 0 ? "They are equal." : `${difference > 0 ? a.entity.name : b.entity.name} is higher by ${fmt(Math.abs(difference))}.`} Source: MCA project-level filings.`, facts: { metric, period, comparison: [{ name: a.entity.name, value: av, projects: a.summary.kpis.projectCount }, { name: b.entity.name, value: bv, projects: b.summary.kpis.projectCount }], difference, source: "MCA project-level filings" } };
   }
 

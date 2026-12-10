@@ -53,7 +53,7 @@ export async function POST(request: Request) {
         const scope = describeFilters(filters) || "All companies, all years";
         const pack = buildChatFactPack(question, filters, scope);
         const result = await cachedLlm(
-          `chat:${getDataset().generatedAt}:${llmModel()}:${body.query ?? ""}:${question.toLowerCase()}`,
+          `chat:v2:${getDataset().generatedAt}:${llmModel()}:${body.query ?? ""}:${question.toLowerCase()}`,
           () => askModel(question, pack),
         );
         if (result?.text) {

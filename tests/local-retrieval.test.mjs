@@ -48,3 +48,21 @@ test("two company names are compared rather than collapsing to one profile", () 
   assert.equal(result?.facts.comparison.length, 2);
   assert.match(result.answer, /ITC Limited:.*Infosys Limited:/s);
 });
+
+test("last five years compares the two named domains by CSR spent", () => {
+  const result = retrieveLocally("- “Compare Health Care and Livelihood Enhancement Projects spending over the last five years.”", EMPTY_FILTERS);
+  assert.equal(result?.understood, true);
+  assert.equal(result?.facts.metric, "spent");
+  assert.equal(result?.facts.comparison?.length, 2);
+  assert.equal(result?.facts.years?.length, 5);
+  assert.match(result.answer, /Health Care vs Livelihood Enhancement Projects by financial year/);
+  assert.match(result.answer, /FY 2024-25:/);
+  assert.doesNotMatch(result.answer, /For a comparison, name exactly two/);
+});
+
+test("Health Care project count remains a project metric", async () => {
+  const { answerQuestion } = await import("@/lib/nlq");
+  const result = answerQuestion("How many Health Care projects were reported in FY 2024-25?", EMPTY_FILTERS);
+  assert.equal(result.understood, true);
+  assert.match(result.answer, /3,869 projects in FY 2024-25 for Health Care/);
+});

@@ -133,7 +133,8 @@ const GENERIC_NAMES = new Set([
   "steel", "cement", "cements", "infra", "projects", "foundation", "trust", "general", "united", "standard",
   "healthcare", "health care", "hospital", "hospitals", "pharma", "foods", "motors", "textiles", "chemicals", "agro",
   "logistics", "solar", "auto", "technologies", "systems", "software", "retail", "housing", "insurance", "water",
-  "sports", "education", "skills", "environment", "women", "rural", "animal", "culture",
+  "sports", "education", "skills", "environment", "women", "rural", "animal", "culture", "care",
+  "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
 ]);
 
 /** Everyday words for Schedule VII categories. */

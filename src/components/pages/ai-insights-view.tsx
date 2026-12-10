@@ -66,11 +66,32 @@ const SEVERITY_ICON: Record<InsightSeverity, React.ElementType> = {
 };
 
 const SUGGESTED = [
-  "Which state received the highest CSR amount in the latest year?",
-  "Is education spending growing faster than healthcare?",
-  "Which companies reduced their CSR amount spent the most?",
-  "How concentrated is the CSR amount spent across companies?",
+  "How many Health Care projects were reported in FY 2024-25?",
+  "How much was spent on Livelihood Enhancement Projects in FY 2024-25?",
+  "Which states received the most Health Care CSR funding?",
+  "Compare Health Care and Livelihood Enhancement Projects spending over five years.",
 ];
+
+function ChatAnswer({ text }: { text: string }) {
+  const inline = (value: string) => value.split(/(\*\*[^*]+\*\*)/g).map((part, index) =>
+    part.startsWith("**") && part.endsWith("**")
+      ? <strong key={index} className="font-semibold text-foreground">{part.slice(2, -2)}</strong>
+      : <React.Fragment key={index}>{part}</React.Fragment>,
+  );
+  return (
+    <div className="space-y-2.5">
+      {text.trim().split(/\n+/).filter(Boolean).map((line, index) => {
+        const bullet = /^\s*(?:[-*•]|\d+[.)])\s+(.+)$/.exec(line);
+        return bullet ? (
+          <div key={index} className="flex gap-2.5 pl-1">
+            <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" />
+            <p>{inline(bullet[1])}</p>
+          </div>
+        ) : <p key={index}>{inline(line)}</p>;
+      })}
+    </div>
+  );
+}
 
 export function AiInsightsView() {
   const { filters, filterQuery, scope } = useDashboardFilters();
@@ -411,7 +432,7 @@ export function AiInsightsView() {
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="max-h-80 space-y-3 overflow-y-auto">
+          <div className="max-h-[28rem] space-y-3 overflow-y-auto">
             {thread.length === 0 ? (
               <div className="flex flex-wrap gap-2">
                 {SUGGESTED.map((suggestion) => (
@@ -430,13 +451,13 @@ export function AiInsightsView() {
                 <div
                   key={index}
                   className={cn(
-                    "max-w-[85%] rounded-xl px-3 py-2 text-sm leading-relaxed",
+                    "max-w-[90%] rounded-xl px-4 py-3 text-sm leading-relaxed",
                     message.role === "user"
                       ? "ml-auto bg-primary text-primary-foreground"
-                      : "bg-muted text-foreground",
+                      : "border border-border bg-muted/60 text-foreground",
                   )}
                 >
-                  <p className="whitespace-pre-wrap">{message.text}</p>
+                  {message.role === "assistant" ? <ChatAnswer text={message.text} /> : <p className="whitespace-pre-wrap">{message.text}</p>}
                   {message.role === "assistant" && message.source ? (
                     <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
                       {message.source === "llm"
