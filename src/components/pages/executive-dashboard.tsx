@@ -65,13 +65,14 @@ export function ExecutiveDashboard() {
       error={summary.error ?? meta.error}
       banner={
         <NoticeTicker label="Data coverage">
-          This dashboard currently covers the <strong>top 1,000 listed companies by market capitalisation</strong>, which
-          SEBI requires to file a Business Responsibility and Sustainability Report (BRSR).
+          The data in this dashboard is <strong>limited to the top 1,200 companies by market capitalisation</strong>, which
+          are required by SEBI to submit a Business Responsibility and Sustainability Report (BRSR).
           <span className="notice-ticker-sep" aria-hidden>
             ◆
           </span>
-          All other companies required to spend on CSR under <strong>Section 135 and Schedule VII of the Companies Act, 2013</strong>{" "}
-          will be added in the near future.
+          Data for the other companies required to spend on CSR under{" "}
+          <strong>Section 135 and Schedule VII of the Companies Act, 2013</strong> is being added and will be available in
+          the near future.
         </NoticeTicker>
       }
       actions={
