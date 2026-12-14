@@ -66,3 +66,18 @@ test("Health Care project count remains a project metric", async () => {
   assert.equal(result.understood, true);
   assert.match(result.answer, /3,869 projects in FY 2024-25 for Health Care/);
 });
+
+test("direct domain spend does not fall through to the all-company trend", () => {
+  const result = retrieveLocally("How much was spent on Livelihood Enhancement Projects in FY 2024-25?", EMPTY_FILTERS);
+  assert.equal(result?.understood, true);
+  assert.equal(result?.facts.metric, "spent");
+  assert.equal(result?.facts.period, "FY 2024-25");
+  assert.match(result.answer, /Livelihood Enhancement Projects.*₹1,134\.86 Cr/);
+});
+
+test("direct domain project count is not mistaken for spend", () => {
+  const result = retrieveLocally("How many Health Care projects were reported in FY 2024-25?", EMPTY_FILTERS);
+  assert.equal(result?.understood, true);
+  assert.equal(result?.facts.metric, "projects");
+  assert.equal(result?.facts.value, 3869);
+});

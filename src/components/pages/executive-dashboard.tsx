@@ -12,6 +12,7 @@ import { IndiaMap } from "@/components/charts/india-map";
 import { MiniLabel, PageFrame } from "@/components/shell/page-frame";
 import { useDashboardFilters, useMeta } from "@/components/shared/use-dashboard-filters";
 import { ExportMenu } from "@/components/shared/export-menu";
+import { NoticeTicker } from "@/components/shared/notice-ticker";
 import { useTour } from "@/components/tour/guided-tour";
 import { useApi } from "@/lib/api";
 import { formatCrore, formatNumber, formatShare } from "@/lib/format";
@@ -62,6 +63,17 @@ export function ExecutiveDashboard() {
       onRefresh={refresh}
       isRefreshing={summary.isValidating || insights.isValidating}
       error={summary.error ?? meta.error}
+      banner={
+        <NoticeTicker label="Data coverage">
+          This dashboard currently covers the <strong>top 1,000 listed companies by market capitalisation</strong>, which
+          SEBI requires to file a Business Responsibility and Sustainability Report (BRSR).
+          <span className="notice-ticker-sep" aria-hidden>
+            ◆
+          </span>
+          All other companies required to spend on CSR under <strong>Section 135 and Schedule VII of the Companies Act, 2013</strong>{" "}
+          will be added in the near future.
+        </NoticeTicker>
+      }
       actions={
         <>
           <button type="button" className="btn btn-outline btn-sm" onClick={refresh}>

@@ -22,6 +22,8 @@ interface PageFrameProps {
   onRefresh?: () => void;
   isRefreshing?: boolean;
   error?: Error | null;
+  /** Shown above the page title (e.g. a running notice). */
+  banner?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -36,6 +38,7 @@ export function PageFrame({
   onRefresh,
   isRefreshing,
   error,
+  banner,
   children,
 }: PageFrameProps) {
   const { openMobileNav, openPalette } = useShell();
@@ -53,6 +56,7 @@ export function PageFrame({
       {showFilters ? <FilterBar meta={meta} filters={filters} /> : null}
 
       <main className="content">
+        {banner}
         <div className="page-head">
           <div>
             <h1>{title}</h1>

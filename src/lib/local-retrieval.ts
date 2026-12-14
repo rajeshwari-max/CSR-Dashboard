@@ -90,7 +90,7 @@ export function retrieveLocally(question: string, filters: Filters): NlqAnswer |
       .slice(0, n);
     if (!rows.length) return unknown("No matching records are available for this ranking.");
     const value = (row: typeof rows[number]) => metric === "projects" ? `${row.count} projects` : money(row.value);
-    return { understood: true, answer: `${rank[1]} ${rows.length} ${rank[3]} by CSR ${metric}${scopeEntity ? ` for ${scopeEntity.name}` : ""}${year ? ` in ${year}` : ""}: ${rows.map((row, i) => `${i + 1}. ${row.name} — ${value(row)}`).join("; ")}. Source: MCA project-level filings.`, facts: { dimension, metric, year, results: rows.map((row) => ({ name: row.name, value: metric === "projects" ? row.count : row.value })), source: "MCA project-level filings" } };
+    return { understood: true, answer: `${rank[1]} ${rows.length} ${rank[3]} by CSR ${metric}${scopeEntity ? ` for ${scopeEntity.name}` : ""}${year ? ` in ${year}` : ""}:\n${rows.map((row, i) => `${i + 1}. ${row.name} — ${value(row)}`).join("\n")}\nSource: MCA project-level filings.`, facts: { dimension, metric, year, results: rows.map((row) => ({ name: row.name, value: metric === "projects" ? row.count : row.value })), source: "MCA project-level filings" } };
   }
 
   if (/\b(unspent|prescribed|obligation|impact assessment)\b/i.test(question)) {
@@ -141,7 +141,16 @@ export function retrieveLocally(question: string, filters: Filters): NlqAnswer |
     if (metric === "share of selected total" && !entities.length) return unknown("Name a company, state, sector, domain or district to calculate its share.");
     const value = metric === "median company spend" ? k.medianSpendPerCompany : metric === "average per project" ? k.avgProjectSize : metric === "share of selected total" ? (k.totalSpend / (buildSummary(base, 0).kpis.totalSpend || 1)) * 100 : k.avgSpendPerCompany;
     const formatted = metric === "share of selected total" ? `${value.toFixed(1)}%` : money(value);
-    return { understood: true, answer: `${metric} for ${entities[0]?.name ?? "the current selection"}${year ? ` in ${year}` : ""}: ${formatted}. ${metric === "share of selected total" ? "Numerator: entity CSR spent; denominator: CSR spent in the current selection." : metric === "average per project" ? "Total CSR spent divided by reported project count." : metric === "average per company" ? "Total CSR spent divided by reporting company count." : "Middle company value among reporting companies."} Source: MCA project-level filings.`, facts: { metric, value, year, source: "MCA project-level filings", projects: k.projectCount, companies: k.companyCount } };
+    const label = metric === "share of selected total" ? "Share of CSR spent" : metric === "average per project" ? "Average CSR spent per project" : metric === "average per company" ? "Average CSR spent per company" : "Median company CSR spent";
+    return { understood: true, answer: `${label} for ${entities[0]?.name ?? "the current selection"}${year ? ` in ${year}` : ""}: ${formatted}. ${metric === "share of selected total" ? "Calculated as this entity's CSR spent divided by CSR spent in the same selection." : metric === "average per project" ? "Calculated as CSR spent divided by reported project count." : metric === "average per company" ? "Calculated as CSR spent divided by reporting company count." : "Middle company value among reporting companies."} Source: MCA project-level filings.`, facts: { metric, value, year, source: "MCA project-level filings", projects: k.projectCount, companies: k.companyCount } };
+  }
+  if (entities.length === 1 && /\b(how much|how many|total|amount|spent|spending|funding|number of projects|project count)\b/i.test(question)) {
+    const entity = entities[0];
+    const summary = buildSummary(entityFilters(base, entity), 0);
+    const projectCount = /\bhow many\b.*\bprojects?\b|\b(number of projects|project count|projects reported)\b/i.test(question);
+    const value = projectCount ? summary.kpis.projectCount : summary.kpis.totalSpend;
+    const period = year ?? (base.years.length ? base.years.join(", ") : `${summary.trend[0]?.year ?? "available years"} to ${summary.trend.at(-1)?.year ?? "available years"}`);
+    return { understood: true, answer: `${entity.name} — ${period}: ${projectCount ? `${new Intl.NumberFormat("en-IN").format(value)} reported projects` : `${money(value)} CSR spent`}. Source: MCA project-level filings.`, facts: { entity: entity.name, metric: projectCount ? "projects" : "spent", value, period, source: "MCA project-level filings" } };
   }
   return null;
 }
