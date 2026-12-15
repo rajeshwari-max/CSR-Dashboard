@@ -90,23 +90,53 @@ export function retrieveLocally(question: string, filters: Filters): NlqAnswer |
       .slice(0, n);
     if (!rows.length) return unknown("No matching records are available for this ranking.");
     const value = (row: typeof rows[number]) => metric === "projects" ? `${row.count} projects` : money(row.value);
-    return { understood: true, answer: `${rank[1]} ${rows.length} ${rank[3]} by CSR ${metric}${scopeEntity ? ` for ${scopeEntity.name}` : ""}${year ? ` in ${year}` : ""}:\n${rows.map((row, i) => `${i + 1}. ${row.name} — ${value(row)}`).join("\n")}\nSource: MCA project-level filings.`, facts: { dimension, metric, year, results: rows.map((row) => ({ name: row.name, value: metric === "projects" ? row.count : row.value })), source: "MCA project-level filings" } };
+    const basis = metric === "projects" ? "reported project count" : "reported CSR spent (₹ crore)";
+    return { understood: true, answer: `${rank[1]} ${rows.length} ${rank[3]} by CSR ${metric}${scopeEntity ? ` for ${scopeEntity.name}` : ""}${year ? ` in ${year}` : ""}:\n${rows.map((row, i) => `${i + 1}. ${row.name} — ${value(row)}`).join("\n")}\nRanking basis: ${basis} in the current selection. A high or low value does not by itself measure need or impact. Source: MCA project-level filings.`, facts: { dimension, metric, year, results: rows.map((row) => ({ name: row.name, value: metric === "projects" ? row.count : row.value })), source: "MCA project-level filings" } };
   }
 
   if (/\b(unspent|prescribed|obligation|impact assessment)\b/i.test(question)) {
-    if (!canScopeAnnexureFinancials(base)) return unknown("Company annexure totals cannot be narrowed by project, geography, domain or implementation filters. Clear those filters, then ask again.");
-    if (entities.some((e) => e.kind === "state" || e.kind === "district" || e.kind === "domain")) return unknown("Unspent CSR is reported at company and financial-year level, without a reliable state, district or domain split.");
     const company = entities.find((e) => e.kind === "company");
     const sector = entities.find((e) => e.kind === "sector");
-    const scoped = company ? entityFilters(base, company) : sector ? entityFilters(base, sector) : base;
-    const policy = buildPolicyInsights(scoped);
+    const requestedPlaceOrDomain = entities.some((e) => e.kind === "state" || e.kind === "district" || e.kind === "domain");
+    const needsBroaderScope = requestedPlaceOrDomain || !canScopeAnnexureFinancials(base);
+    // Annexure financials have company and year, but no defensible project,
+    // location or domain allocation. Keep supported filters and disclose the
+    // broader scope rather than silently presenting it as a local figure.
+    const availableBase = needsBroaderScope ? {
+      ...base, states: [], districts: [], themes: [], modes: [], search: "",
+      aspirationalOnly: false, minSpend: null, maxSpend: null,
+    } : base;
+    const scoped = sector ? entityFilters(availableBase, sector) : availableBase;
+    const companyScoped = company ? entityFilters(scoped, company) : scoped;
+    const policy = buildPolicyInsights(companyScoped);
     if (!policy.financials?.records) return unknown("No matching company annexure financial records are loaded for this selection.");
     const f = policy.financials;
     const metric = /unspent/i.test(question) ? "unspent" : /impact assessment/i.test(question) ? "impact" : "obligation";
     const value = f[metric];
     const label = metric === "unspent" ? "Unspent CSR" : metric === "impact" ? "Impact assessment amount" : "Prescribed CSR obligation";
-    const scope = [company?.name ?? sector?.name, year].filter(Boolean).join(" · ") || "selected years and companies";
-    return { understood: true, answer: `${label} for ${scope}: ${money(value)}. This sums company annual CSR annexure filings; unspent is not a single current balance. Source: company CSR annexures.`, facts: { metric, value, scope, source: "company CSR annexures", years: policy.years } };
+    const years = policy.years;
+    const period = year ?? (years.length > 1 ? `${years[0]} to ${years.at(-1)}` : years[0] ?? "selected years");
+    const scope = [company?.name ?? "companies in this dashboard", sector?.name, period].filter(Boolean).join(" · ");
+    if (needsBroaderScope) {
+      const latest = !year && years.length > 1 ? f.byYear.at(-1) : null;
+      const latestNote = latest ? ` In ${latest.year} alone, the reported amount was ${money(latest[metric])}.` : "";
+      const contextEntity = entities.find((e) => e.kind === "state" || e.kind === "district" || e.kind === "domain");
+      const projectContext = contextEntity ? buildSummary(entityFilters(base, contextEntity), 0).kpis : null;
+      const contextNote = contextEntity && projectContext ? ` Separately, MCA project filings record ${money(projectContext.totalSpend)} of CSR spent on ${new Intl.NumberFormat("en-IN").format(projectContext.projectCount)} projects for ${contextEntity.name} in the selected period. Spending is a different measure and cannot be used to calculate ${label.toLowerCase()} there.` : "";
+      const unsupportedFilters = [
+        (entities.some((e) => e.kind === "state" || e.kind === "district") || base.states.length || base.districts.length) && "geography",
+        (entities.some((e) => e.kind === "domain") || base.themes.length) && "domain",
+        base.modes.length && "implementation",
+        base.search && "project search",
+        base.aspirationalOnly && "aspirational district",
+        (base.minSpend !== null || base.maxSpend !== null) && "project spending range",
+      ].filter(Boolean);
+      const filterNote = unsupportedFilters.length ? ` The ${unsupportedFilters.join(", ")} selection${unsupportedFilters.length === 1 ? " was" : "s were"} excluded from this annexure total.` : "";
+      const requestedScope = contextEntity?.name ?? (base.states[0] || base.districts[0] || base.themes[0] || "the current project-level selection");
+      return { understood: false, answer: `${label} is reported in company annual CSR annexures, which do not allocate it by state, district, domain or project. I therefore cannot give a reliable breakdown for ${requestedScope}. The available company-level total for ${scope}, across all geographies and domains, is ${money(value)}.${latestNote}${contextNote}${filterNote} The annexure total is not an amount attributable to ${requestedScope}; totals across years are sums of annual reports, not a current balance. Sources: company CSR annexures${contextEntity ? " and MCA project-level filings" : ""}.`, facts: { metric, availableValue: value, scope, breakdownAvailable: false, excludedFilters: unsupportedFilters, context: contextEntity ? { name: contextEntity.name, spent: projectContext?.totalSpend, projects: projectContext?.projectCount } : null, source: "company CSR annexures", years } };
+    }
+    const yearNote = years.length > 1 ? ` This adds the amounts reported in each selected financial year; it is not a single current balance.` : "";
+    return { understood: true, answer: `${label} for ${scope}: ${money(value)}.${yearNote} The figure comes from company annual CSR annexures and covers all geographies and domains for those companies. It cannot be broken down by state or project from this source. Source: company CSR annexures.`, facts: { metric, value, scope, source: "company CSR annexures", years: policy.years } };
   }
 
   const comparison = /\b(compare|versus|vs\.?|difference between|higher than|lower than)\b/i.test(question);
@@ -127,9 +157,11 @@ export function retrieveLocally(question: string, filters: Filters): NlqAnswer |
       const bByYear = new Map(b.summary.trend.map((point) => [point.year, point]));
       const pickYear = (point: typeof a.summary.trend[number] | undefined) => metric === "projects" ? point?.projects ?? 0 : metric === "companies" ? point?.companies ?? 0 : point?.spend ?? 0;
       const lines = years.map((y) => `${y}: ${a.entity.name} ${fmt(pickYear(aByYear.get(y)))}; ${b.entity.name} ${fmt(pickYear(bByYear.get(y)))}`);
-      return { understood: true, answer: `${a.entity.name} vs ${b.entity.name} by financial year (${metric === "spent" ? "CSR spent, ₹ Cr" : metric}):\n${lines.map((line) => `• ${line}`).join("\n")}\nSource: MCA project-level filings.`, facts: { metric, comparison: [{ name: a.entity.name, trend: a.summary.trend }, { name: b.entity.name, trend: b.summary.trend }], years, source: "MCA project-level filings" } };
+      const first = years[0], last = years.at(-1);
+      const change = first && last ? `${a.entity.name} changed from ${fmt(pickYear(aByYear.get(first)))} to ${fmt(pickYear(aByYear.get(last)))}; ${b.entity.name} changed from ${fmt(pickYear(bByYear.get(first)))} to ${fmt(pickYear(bByYear.get(last)))}.` : "";
+      return { understood: true, answer: `${a.entity.name} vs ${b.entity.name} by financial year (${metric === "spent" ? "CSR spent, ₹ Cr" : metric}):\n${lines.map((line) => `• ${line}`).join("\n")}\n${change} These are annual reported values, so compare the same year across the two groups. Source: MCA project-level filings.`, facts: { metric, comparison: [{ name: a.entity.name, trend: a.summary.trend }, { name: b.entity.name, trend: b.summary.trend }], years, source: "MCA project-level filings" } };
     }
-    return { understood: true, answer: `${a.entity.name}: ${fmt(av)}; ${b.entity.name}: ${fmt(bv)} (${metric}, ${period}). ${difference === 0 ? "They are equal." : `${difference > 0 ? a.entity.name : b.entity.name} is higher by ${fmt(Math.abs(difference))}.`} Source: MCA project-level filings.`, facts: { metric, period, comparison: [{ name: a.entity.name, value: av, projects: a.summary.kpis.projectCount }, { name: b.entity.name, value: bv, projects: b.summary.kpis.projectCount }], difference, source: "MCA project-level filings" } };
+    return { understood: true, answer: `${a.entity.name}: ${fmt(av)}; ${b.entity.name}: ${fmt(bv)} (${metric}, ${period}). ${difference === 0 ? "They are equal." : `${difference > 0 ? a.entity.name : b.entity.name} is higher by ${fmt(Math.abs(difference))}.`} Both figures use the same selected financial years and dashboard filters. This compares reported ${metric === "spent" ? "CSR expenditure" : metric}, not project outcomes. Source: MCA project-level filings.`, facts: { metric, period, comparison: [{ name: a.entity.name, value: av, projects: a.summary.kpis.projectCount }, { name: b.entity.name, value: bv, projects: b.summary.kpis.projectCount }], difference, source: "MCA project-level filings" } };
   }
 
   // The older parser treats ratios as ordinary spend questions; refuse to relabel them.
@@ -150,7 +182,8 @@ export function retrieveLocally(question: string, filters: Filters): NlqAnswer |
     const projectCount = /\bhow many\b.*\bprojects?\b|\b(number of projects|project count|projects reported)\b/i.test(question);
     const value = projectCount ? summary.kpis.projectCount : summary.kpis.totalSpend;
     const period = year ?? (base.years.length ? base.years.join(", ") : `${summary.trend[0]?.year ?? "available years"} to ${summary.trend.at(-1)?.year ?? "available years"}`);
-    return { understood: true, answer: `${entity.name} — ${period}: ${projectCount ? `${new Intl.NumberFormat("en-IN").format(value)} reported projects` : `${money(value)} CSR spent`}. Source: MCA project-level filings.`, facts: { entity: entity.name, metric: projectCount ? "projects" : "spent", value, period, source: "MCA project-level filings" } };
+    const explanation = projectCount ? `These are project records associated with ${entity.name}; the count measures reported activity, not unique beneficiaries or impact.` : `This is the sum of reported project-level CSR spent associated with ${entity.name}, across the selected records. It is expenditure, not the company's prescribed CSR obligation.`;
+    return { understood: true, answer: `${entity.name} — ${period}: ${projectCount ? `${new Intl.NumberFormat("en-IN").format(value)} reported projects` : `${money(value)} CSR spent`}. ${explanation} Source: MCA project-level filings.`, facts: { entity: entity.name, metric: projectCount ? "projects" : "spent", value, period, source: "MCA project-level filings" } };
   }
   return null;
 }

@@ -25,7 +25,23 @@ test("unspent CSR uses annexure records and refuses geographic allocation", () =
   assert.ok(supported?.facts.value > 0);
   const unsupported = retrieveLocally("How much unspent CSR in Maharashtra?", EMPTY_FILTERS);
   assert.equal(unsupported?.understood, false);
-  assert.match(unsupported.answer, /state, district or domain split/);
+  assert.equal(unsupported?.facts.breakdownAvailable, false);
+  assert.ok(unsupported?.facts.availableValue > 0);
+  assert.match(unsupported.answer, /do not allocate it by state, district, domain/);
+  assert.match(unsupported.answer, /across all geographies and domains/);
+  assert.match(unsupported.answer, /not an amount attributable to Maharashtra/);
+  assert.match(unsupported.answer, /MCA project filings record/);
+  assert.equal(unsupported.facts.context.name, "Maharashtra");
+  assert.deepEqual(unsupported.facts.excludedFilters, ["geography"]);
+});
+
+test("state unspent answer keeps annexure total separate from state spending", () => {
+  const result = retrieveLocally("How much unspent CSR was reported in Maharashtra in FY 2024-25?", EMPTY_FILTERS);
+  assert.equal(result?.understood, false);
+  assert.equal(result?.facts.breakdownAvailable, false);
+  assert.match(result.answer, /FY 2024-25/);
+  assert.match(result.answer, /company-level total/);
+  assert.match(result.answer, /Spending is a different measure and cannot be used to calculate unspent csr there/i);
 });
 
 test("average per project shows its denominator", () => {
