@@ -68,6 +68,7 @@ export const dashboardMetadata: Record<string, DashboardMetricMeta> = {
   "Data Quality": { description: "Gaps in the source data that affect how these figures should be read." },
   "Automated Data Insights": { description: "Key patterns found in the current data. Verify against the charts before quoting." },
   "Natural Language Search": { description: "Ask questions about the CSR data in plain language." },
+  "Ask CMS AI": { description: "CMS AI answers questions about the CSR data in plain language. Exact figures come from the built-in engine; explanations come from the AI, using the same data." },
   "Amount Spent Trajectory and Projection": { description: "Annual CSR spent with an indicative projection for the next year." },
   "Amount Spent Trajectory": { description: "Annual CSR spent for the companies being compared." },
   "Implementation Channels by Total CSR Spent": { description: "CSR spent by delivery channel: directly, through own foundations or through implementing agencies." },

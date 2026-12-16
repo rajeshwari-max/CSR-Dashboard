@@ -26,6 +26,7 @@ import {
   Loader2,
   Send,
   Sparkles,
+  Trash2,
   TrendingUp,
 } from "lucide-react";
 
@@ -39,20 +40,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ExportMenu } from "@/components/shared/export-menu";
-import { postJson, useApi } from "@/lib/api";
+import { useApi } from "@/lib/api";
+import { CmsAiConversation } from "@/components/chat/cms-ai-chat";
 import { formatCompact, formatCrore, formatSignedPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useFilterStore } from "@/store/filters";
-import type { ChatResponse, InsightSeverity, InsightsResponse } from "@/types";
-
-interface ChatMessage {
-  role: "user" | "assistant";
-  text: string;
-  source?: "deterministic" | "llm";
-  model?: string | null;
-  cached?: boolean;
-  limited?: boolean;
-}
+import type { InsightSeverity, InsightsResponse } from "@/types";
 
 const SEVERITY_STYLES: Record<InsightSeverity, string> = {
   positive: "border-success/30 bg-success/5",
@@ -68,156 +61,6 @@ const SEVERITY_ICON: Record<InsightSeverity, React.ElementType> = {
   critical: CircleAlert,
 };
 
-const SUGGESTED = [
-  "How many Health Care projects were reported in FY 2024-25?",
-  "How much was spent on Livelihood Enhancement Projects in FY 2024-25?",
-  "Which states received the most Health Care CSR funding?",
-  "Compare Health Care and Livelihood Enhancement Projects spending over five years.",
-];
-
-type AnswerBlock =
-  | { kind: "headline" | "heading" | "note" | "source" | "para"; text: string }
-  | { kind: "bullet"; text: string; marker: string | null }
-  | { kind: "stats"; items: { label: string; value: string; note: string }[] }
-  | { kind: "table"; rows: string[][] };
-
-/** Splits an answer into display blocks. Supports a small markdown subset plus "::: Label | Value | note" stat tiles. */
-function parseAnswer(text: string): AnswerBlock[] {
-  const blocks: AnswerBlock[] = [];
-  const lines = text.replace(/\r/g, "").trim().split(/\n+/).map((line) => line.trim()).filter(Boolean);
-  lines.forEach((line, index) => {
-    const last = blocks.at(-1);
-    if (/^\|.*\|$/.test(line)) {
-      if (/^\|[\s:|-]+\|$/.test(line)) return; // the | --- | divider row
-      const cells = line.replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
-      if (last?.kind === "table") last.rows.push(cells);
-      else blocks.push({ kind: "table", rows: [cells] });
-      return;
-    }
-    const tile = /^:::\s*(.+)$/.exec(line);
-    if (tile) {
-      const [label = "", value = "", note = ""] = tile[1].split("|").map((part) => part.trim());
-      if (last?.kind === "stats") last.items.push({ label, value, note });
-      else blocks.push({ kind: "stats", items: [{ label, value, note }] });
-      return;
-    }
-    const heading = /^(#{1,4})\s+(.+)$/.exec(line);
-    if (heading) {
-      blocks.push({ kind: heading[1].length === 1 || (index === 0 && heading[1].length <= 2) ? "headline" : "heading", text: heading[2].replace(/\*\*/g, "") });
-      return;
-    }
-    if (/^>\s?/.test(line)) { blocks.push({ kind: "note", text: line.replace(/^>\s?/, "") }); return; }
-    if (/^\*{0,2}sources?:?\*{0,2}:?\s/i.test(line)) { blocks.push({ kind: "source", text: line.replace(/^\*{0,2}sources?:?\*{0,2}:?\s*/i, "") }); return; }
-    const bullet = /^(?:[-*•]|(\d+)[.)])\s+(.+)$/.exec(line);
-    if (bullet) { blocks.push({ kind: "bullet", text: bullet[2], marker: bullet[1] ?? null }); return; }
-    blocks.push({ kind: "para", text: line });
-  });
-  return blocks;
-}
-
-function ChatAnswer({ text }: { text: string }) {
-  const inline = (value: string) => value.split(/(\*\*[^*]+\*\*)/g).map((part, index) =>
-    part.startsWith("**") && part.endsWith("**")
-      ? <strong key={index} className="font-semibold text-foreground">{part.slice(2, -2)}</strong>
-      : <React.Fragment key={index}>{part}</React.Fragment>,
-  );
-  const blocks = parseAnswer(text);
-  return (
-    <div className="space-y-3">
-      {blocks.map((block, index) => {
-        switch (block.kind) {
-          case "headline":
-            return <p key={index} className="text-[15px] font-semibold leading-snug text-foreground">{inline(block.text)}</p>;
-          case "heading":
-            return (
-              <p key={index} className="flex items-center gap-2 pt-1 text-[11px] font-semibold uppercase tracking-wider text-primary">
-                <span aria-hidden="true" className="h-px w-3 bg-primary/60" />
-                {block.text}
-              </p>
-            );
-          case "stats":
-            return (
-              <div key={index} className={cn("grid gap-2", block.items.length >= 4 ? "grid-cols-2 lg:grid-cols-4" : block.items.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2")}>
-                {block.items.map((item, i) => (
-                  <div key={i} className="rounded-lg border border-border bg-background px-3 py-2.5">
-                    <p className="text-[11px] font-medium text-muted-foreground">{item.label}</p>
-                    <p className="numeric mt-0.5 text-base font-semibold leading-tight text-foreground">{inline(item.value)}</p>
-                    {item.note ? <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{inline(item.note)}</p> : null}
-                  </div>
-                ))}
-              </div>
-            );
-          case "table": {
-            const [head, ...body] = block.rows;
-            const numericCol = (i: number) => body.some((row) => /^[₹\d+−-]/.test(row[i] ?? "")) && i > 0;
-            return (
-              <div key={index} className="overflow-x-auto rounded-lg border border-border bg-background">
-                <table className="w-full border-collapse text-[13px]">
-                  <thead>
-                    <tr className="bg-primary/5">
-                      {head.map((cell, i) => (
-                        <th key={i} className={cn("whitespace-nowrap px-3 py-2 text-left text-[12px] font-semibold text-foreground", numericCol(i) && "text-right")}>
-                          {inline(cell)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {body.map((row, r) => (
-                      <tr key={r} className="border-t border-border even:bg-muted/30">
-                        {row.map((cell, i) => (
-                          <td
-                            key={i}
-                            className={cn(
-                              "px-3 py-2 align-top",
-                              i === 0 && "font-medium text-foreground",
-                              numericCol(i) && "numeric whitespace-nowrap text-right",
-                              /^difference$/i.test(head[i] ?? "") && "text-[12px] text-muted-foreground",
-                            )}
-                          >
-                            {inline(cell)}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            );
-          }
-          case "bullet":
-            return (
-              <div key={index} className="flex gap-2.5 pl-0.5">
-                {block.marker ? (
-                  <span aria-hidden="true" className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">{block.marker}</span>
-                ) : (
-                  <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-primary" />
-                )}
-                <p>{inline(block.text)}</p>
-              </div>
-            );
-          case "note":
-            return (
-              <div key={index} className="flex gap-2 rounded-lg border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-[12.5px] leading-relaxed text-foreground/85">
-                <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
-                <p>{inline(block.text)}</p>
-              </div>
-            );
-          case "source":
-            return (
-              <p key={index} className="flex items-center gap-1.5 border-t border-border pt-2 text-[11px] text-muted-foreground">
-                <FileText aria-hidden="true" className="size-3.5 shrink-0" />
-                <span>Source: {inline(block.text)}</span>
-              </p>
-            );
-          default:
-            return <p key={index}>{inline(block.text)}</p>;
-        }
-      })}
-    </div>
-  );
-}
-
 export function AiInsightsView() {
   const { filters, filterQuery, scope } = useDashboardFilters();
   const apply = useFilterStore((state) => state.apply);
@@ -226,32 +69,6 @@ export function AiInsightsView() {
 
   const [narrate, setNarrate] = React.useState(false);
   const insights = useApi<InsightsResponse>(`/api/insights?${filterQuery}${narrate ? "&narrate=1" : ""}`);
-
-  const [question, setQuestion] = React.useState("");
-  const [thread, setThread] = React.useState<ChatMessage[]>([]);
-  const [asking, setAsking] = React.useState(false);
-
-  const ask = async (text: string) => {
-    const trimmed = text.trim();
-    if (!trimmed || asking) return;
-    setThread((current) => [...current, { role: "user", text: trimmed }]);
-    setQuestion("");
-    setAsking(true);
-    try {
-      const response = await postJson<ChatResponse>("/api/chat", { question: trimmed, query: filterQuery });
-      setThread((current) => [
-        ...current,
-        { role: "assistant", text: response.answer, source: response.source, model: response.model, cached: response.cached, limited: response.limited },
-      ]);
-    } catch {
-      setThread((current) => [
-        ...current,
-        { role: "assistant", text: "The request failed. Please try again or check the server logs." },
-      ]);
-    } finally {
-      setAsking(false);
-    }
-  };
 
   const data = insights.data;
   const forecastData = data?.forecast.points ?? [];
@@ -550,78 +367,14 @@ export function AiInsightsView() {
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>Natural Language Search</CardTitle>
-            <CardDescription>
-              CSR figures come from the loaded records and current filters. Supported calculations run locally; when enabled, AI helps explain other questions using a data fact pack. If the data cannot support an answer, ask a more specific question.
-            </CardDescription>
+          <CardTitle>Ask CMS AI</CardTitle>
+          <CardDescription>
+            Ask about CSR spending in plain words. Exact figures come from the built-in engine; questions that need explanation go to the AI, using figures from the same data and your current filters. Your conversation is saved in this browser, and the CMS AI button in the corner of every tab opens the same conversation.
+          </CardDescription>
           </div>
         </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="max-h-[28rem] space-y-3 overflow-y-auto">
-            {thread.length === 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {SUGGESTED.map((suggestion) => (
-                  <button
-                    key={suggestion}
-                    type="button"
-                    onClick={() => void ask(suggestion)}
-                    className="rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                  >
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              thread.map((message, index) => (
-                <div
-                  key={index}
-                  className={cn(
-                    "rounded-xl text-sm leading-relaxed",
-                    message.role === "user"
-                      ? "ml-auto max-w-[80%] bg-primary px-4 py-2.5 text-primary-foreground"
-                      : "max-w-[94%] border border-border bg-card px-5 py-4 text-foreground shadow-sm",
-                  )}
-                >
-                  {message.role === "assistant" ? <ChatAnswer text={message.text} /> : <p className="whitespace-pre-wrap">{message.text}</p>}
-                  {message.role === "assistant" && message.source ? (
-                    <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-                      <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium", message.source === "llm" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>
-                        {message.source === "llm" ? <Sparkles aria-hidden="true" className="size-3" /> : <Cpu aria-hidden="true" className="size-3" />}
-                        {message.source === "llm" ? `Answered by ${message.model ?? "the AI model"}` : "Built-in engine"}
-                      </span>
-                      <span>{message.source === "llm" ? (message.cached ? "Saved answer, no extra cost" : "Uses API credits") : "Exact figures from the data · no API cost"}</span>
-                    </p>
-                  ) : null}
-                </div>
-              ))
-            )}
-            {asking ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" />
-                Thinking…
-              </div>
-            ) : null}
-          </div>
-
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void ask(question);
-            }}
-            className="flex items-center gap-2"
-          >
-            <input
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-              placeholder="Ask about this selection…"
-              aria-label="Ask a question about the data"
-              className="h-9 flex-1 rounded-lg border border-input bg-card px-3 text-sm shadow-sm outline-none focus:ring-2 focus:ring-ring"
-            />
-            <Button type="submit" size="sm" disabled={asking || !question.trim()}>
-              <Send className="size-4" />
-              Ask
-            </Button>
-          </form>
+        <CardContent>
+          <CmsAiConversation query={filterQuery} scope={scope} />
         </CardContent>
       </Card>
     </PageFrame>

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { usePathname } from "next/navigation";
 
+import { CmsAiLauncher } from "@/components/chat/cms-ai-launcher";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { Sidebar } from "@/components/shell/sidebar";
 import { TourProvider } from "@/components/tour/guided-tour";
@@ -94,6 +95,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>{children}</div>
       </div>
 
+      <CmsAiLauncher />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <div className={`toast${toastMessage ? " show" : ""}`}>{toastMessage}</div>
       </TourProvider>

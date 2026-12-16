@@ -56,7 +56,7 @@ export async function POST(request: Request) {
         const scope = describeFilters(modelFilters) || "All companies, FY 2020-21 to FY 2024-25";
         const pack = buildChatFactPack(question, modelFilters, scope);
         const result = await cachedLlm(
-          `chat:v4:${getDataset().generatedAt}:${llmModel()}:${body.query ?? ""}:${question.toLowerCase()}`,
+          `chat:v5:${getDataset().generatedAt}:${llmModel()}:${body.query ?? ""}:${question.toLowerCase()}`,
           () => askModel(question, pack),
         );
         if (result?.text) {

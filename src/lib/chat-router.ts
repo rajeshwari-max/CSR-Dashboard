@@ -202,11 +202,28 @@ export function buildChatFactPack(question: string, filters: Filters, scope: str
       }).sort((x, y) => y.change - x.change);
       return { up: rows.slice(0, 6), down: rows.slice(-6).reverse().filter((r) => r.change < 0) };
     };
+    // Ownership split for this area, and how much of each ownership group's own CSR goes to it.
+    let byOwnership: Record<string, unknown>[] = [];
+    try {
+      const allOwnership = buildPolicyInsights(filters).ownership;
+      byOwnership = buildPolicyInsights(areaFilters).ownership.map((row) => {
+        const groupTotal = allOwnership.find((g) => g.name === row.name)?.value ?? 0;
+        return { ownership: row.name, areaSpend: row.value, shareOfAreaPct: pct(row.value, areaTotal), areaAsPctOfGroupCsr: pct(row.value, groupTotal), groupTotalCsr: groupTotal };
+      });
+    } catch {
+      // Ownership reference data is optional.
+    }
+    const stateAttributed = areaSummary.byState.filter((r) => !/^(pan india|not specified)$/i.test(r.name)).reduce((sum, r) => sum + r.value, 0);
     return {
       area, totalSpend: areaTotal, firstYear: first, latestYear: last,
-      byState: stateRows.sort((x, y) => y.shareOfAllCsrPct - x.shareOfAllCsrPct).slice(0, 36),
+      stateAttributedTotal: stateAttributed,
+      panIndiaOrUnspecified: Math.round((areaTotal - stateAttributed) * 100) / 100,
+      byOwnership,
+      byState: stateRows
+        .map((row) => ({ ...row, shareOfNamedStatesPct: pct(row.areaSpend, stateAttributed) }))
+        .sort((x, y) => y.shareOfAllCsrPct - x.shareOfAllCsrPct).slice(0, 36),
       stateMovers: movers("byState"), companyMovers: movers("topCompanies"),
-      note: "areaAsPctOfStateCsr = how much of a state's own CSR goes to this area. A state whose shareOfAreaPct is well below its shareOfAllCsrPct gets less of this area than its overall CSR would suggest.",
+      note: "areaAsPctOfStateCsr = how much of a state's own CSR goes to this area. A state whose shareOfAreaPct is well below its shareOfAllCsrPct gets less of this area than its overall CSR would suggest. shareOfNamedStatesPct leaves out Pan India / unspecified money; quote both shares when judging concentration. byOwnership.areaAsPctOfGroupCsr = how much of that ownership group's (e.g. Central PSU, Private) own CSR goes to this area.",
     };
   });
   for (const sector of namedSectors(question).slice(0, 3)) describe(`${sector} (industry sector)`, { ...filters, sectors: [sector] });

@@ -585,9 +585,9 @@ const PAGES: PageDef[] = [
     steps: [
       {
         id: "ai-ask",
-        target: card("Natural Language Search"),
-        title: "Ask a question",
-        body: "For example: 'Which companies spent most on education in Karnataka?'. The answer comes straight from the data.",
+        target: card("Ask CMS AI"),
+        title: "Ask CMS AI",
+        body: "Ask in plain words, for example 'Which companies spent most on education in Karnataka?'. You can download the conversation, and the CMS AI button in the corner of every tab opens the same chat.",
       },
     ],
   },
