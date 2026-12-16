@@ -19,6 +19,9 @@ import {
   BadgeCheck,
   Bot,
   CircleAlert,
+  Cpu,
+  FileText,
+  Info,
   Lightbulb,
   Loader2,
   Send,
@@ -72,22 +75,144 @@ const SUGGESTED = [
   "Compare Health Care and Livelihood Enhancement Projects spending over five years.",
 ];
 
+type AnswerBlock =
+  | { kind: "headline" | "heading" | "note" | "source" | "para"; text: string }
+  | { kind: "bullet"; text: string; marker: string | null }
+  | { kind: "stats"; items: { label: string; value: string; note: string }[] }
+  | { kind: "table"; rows: string[][] };
+
+/** Splits an answer into display blocks. Supports a small markdown subset plus "::: Label | Value | note" stat tiles. */
+function parseAnswer(text: string): AnswerBlock[] {
+  const blocks: AnswerBlock[] = [];
+  const lines = text.replace(/\r/g, "").trim().split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  lines.forEach((line, index) => {
+    const last = blocks.at(-1);
+    if (/^\|.*\|$/.test(line)) {
+      if (/^\|[\s:|-]+\|$/.test(line)) return; // the | --- | divider row
+      const cells = line.replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+      if (last?.kind === "table") last.rows.push(cells);
+      else blocks.push({ kind: "table", rows: [cells] });
+      return;
+    }
+    const tile = /^:::\s*(.+)$/.exec(line);
+    if (tile) {
+      const [label = "", value = "", note = ""] = tile[1].split("|").map((part) => part.trim());
+      if (last?.kind === "stats") last.items.push({ label, value, note });
+      else blocks.push({ kind: "stats", items: [{ label, value, note }] });
+      return;
+    }
+    const heading = /^(#{1,4})\s+(.+)$/.exec(line);
+    if (heading) {
+      blocks.push({ kind: heading[1].length === 1 || (index === 0 && heading[1].length <= 2) ? "headline" : "heading", text: heading[2].replace(/\*\*/g, "") });
+      return;
+    }
+    if (/^>\s?/.test(line)) { blocks.push({ kind: "note", text: line.replace(/^>\s?/, "") }); return; }
+    if (/^\*{0,2}sources?:?\*{0,2}:?\s/i.test(line)) { blocks.push({ kind: "source", text: line.replace(/^\*{0,2}sources?:?\*{0,2}:?\s*/i, "") }); return; }
+    const bullet = /^(?:[-*•]|(\d+)[.)])\s+(.+)$/.exec(line);
+    if (bullet) { blocks.push({ kind: "bullet", text: bullet[2], marker: bullet[1] ?? null }); return; }
+    blocks.push({ kind: "para", text: line });
+  });
+  return blocks;
+}
+
 function ChatAnswer({ text }: { text: string }) {
   const inline = (value: string) => value.split(/(\*\*[^*]+\*\*)/g).map((part, index) =>
     part.startsWith("**") && part.endsWith("**")
       ? <strong key={index} className="font-semibold text-foreground">{part.slice(2, -2)}</strong>
       : <React.Fragment key={index}>{part}</React.Fragment>,
   );
+  const blocks = parseAnswer(text);
   return (
-    <div className="space-y-2.5">
-      {text.trim().split(/\n+/).filter(Boolean).map((line, index) => {
-        const bullet = /^\s*(?:[-*•]|\d+[.)])\s+(.+)$/.exec(line);
-        return bullet ? (
-          <div key={index} className="flex gap-2.5 pl-1">
-            <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" />
-            <p>{inline(bullet[1])}</p>
-          </div>
-        ) : <p key={index}>{inline(line)}</p>;
+    <div className="space-y-3">
+      {blocks.map((block, index) => {
+        switch (block.kind) {
+          case "headline":
+            return <p key={index} className="text-[15px] font-semibold leading-snug text-foreground">{inline(block.text)}</p>;
+          case "heading":
+            return (
+              <p key={index} className="flex items-center gap-2 pt-1 text-[11px] font-semibold uppercase tracking-wider text-primary">
+                <span aria-hidden="true" className="h-px w-3 bg-primary/60" />
+                {block.text}
+              </p>
+            );
+          case "stats":
+            return (
+              <div key={index} className={cn("grid gap-2", block.items.length >= 4 ? "grid-cols-2 lg:grid-cols-4" : block.items.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2")}>
+                {block.items.map((item, i) => (
+                  <div key={i} className="rounded-lg border border-border bg-background px-3 py-2.5">
+                    <p className="text-[11px] font-medium text-muted-foreground">{item.label}</p>
+                    <p className="numeric mt-0.5 text-base font-semibold leading-tight text-foreground">{inline(item.value)}</p>
+                    {item.note ? <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{inline(item.note)}</p> : null}
+                  </div>
+                ))}
+              </div>
+            );
+          case "table": {
+            const [head, ...body] = block.rows;
+            const numericCol = (i: number) => body.some((row) => /^[₹\d+−-]/.test(row[i] ?? "")) && i > 0;
+            return (
+              <div key={index} className="overflow-x-auto rounded-lg border border-border bg-background">
+                <table className="w-full border-collapse text-[13px]">
+                  <thead>
+                    <tr className="bg-primary/5">
+                      {head.map((cell, i) => (
+                        <th key={i} className={cn("whitespace-nowrap px-3 py-2 text-left text-[12px] font-semibold text-foreground", numericCol(i) && "text-right")}>
+                          {inline(cell)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {body.map((row, r) => (
+                      <tr key={r} className="border-t border-border even:bg-muted/30">
+                        {row.map((cell, i) => (
+                          <td
+                            key={i}
+                            className={cn(
+                              "px-3 py-2 align-top",
+                              i === 0 && "font-medium text-foreground",
+                              numericCol(i) && "numeric whitespace-nowrap text-right",
+                              /^difference$/i.test(head[i] ?? "") && "text-[12px] text-muted-foreground",
+                            )}
+                          >
+                            {inline(cell)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          }
+          case "bullet":
+            return (
+              <div key={index} className="flex gap-2.5 pl-0.5">
+                {block.marker ? (
+                  <span aria-hidden="true" className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">{block.marker}</span>
+                ) : (
+                  <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-primary" />
+                )}
+                <p>{inline(block.text)}</p>
+              </div>
+            );
+          case "note":
+            return (
+              <div key={index} className="flex gap-2 rounded-lg border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-[12.5px] leading-relaxed text-foreground/85">
+                <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
+                <p>{inline(block.text)}</p>
+              </div>
+            );
+          case "source":
+            return (
+              <p key={index} className="flex items-center gap-1.5 border-t border-border pt-2 text-[11px] text-muted-foreground">
+                <FileText aria-hidden="true" className="size-3.5 shrink-0" />
+                <span>Source: {inline(block.text)}</span>
+              </p>
+            );
+          default:
+            return <p key={index}>{inline(block.text)}</p>;
+        }
       })}
     </div>
   );
@@ -451,18 +576,20 @@ export function AiInsightsView() {
                 <div
                   key={index}
                   className={cn(
-                    "max-w-[90%] rounded-xl px-4 py-3 text-sm leading-relaxed",
+                    "rounded-xl text-sm leading-relaxed",
                     message.role === "user"
-                      ? "ml-auto bg-primary text-primary-foreground"
-                      : "border border-border bg-muted/60 text-foreground",
+                      ? "ml-auto max-w-[80%] bg-primary px-4 py-2.5 text-primary-foreground"
+                      : "max-w-[94%] border border-border bg-card px-5 py-4 text-foreground shadow-sm",
                   )}
                 >
                   {message.role === "assistant" ? <ChatAnswer text={message.text} /> : <p className="whitespace-pre-wrap">{message.text}</p>}
                   {message.role === "assistant" && message.source ? (
-                    <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-                      {message.source === "llm"
-                        ? `Answered by ${message.model ?? "the AI model"} · ${message.cached ? "saved answer, no extra cost" : "uses API credits"}`
-                        : "Built-in engine · no API cost"}
+                    <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+                      <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium", message.source === "llm" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>
+                        {message.source === "llm" ? <Sparkles aria-hidden="true" className="size-3" /> : <Cpu aria-hidden="true" className="size-3" />}
+                        {message.source === "llm" ? `Answered by ${message.model ?? "the AI model"}` : "Built-in engine"}
+                      </span>
+                      <span>{message.source === "llm" ? (message.cached ? "Saved answer, no extra cost" : "Uses API credits") : "Exact figures from the data · no API cost"}</span>
                     </p>
                   ) : null}
                 </div>

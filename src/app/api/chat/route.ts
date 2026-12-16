@@ -4,7 +4,7 @@ import { buildChatFactPack, GREETING_REPLY, routeQuestion } from "@/lib/chat-rou
 import { cachedLlm, answerQuestion as askModel, llmAvailable, llmModel } from "@/lib/llm";
 import { getDataset } from "@/lib/dataset";
 import { answerQuestion as askLocal, nlqCapabilities } from "@/lib/nlq";
-import { retrieveLocally } from "@/lib/local-retrieval";
+import { questionYearRange, retrieveLocally } from "@/lib/local-retrieval";
 import { describeFilters, paramsToFilters } from "@/lib/query";
 import { handleRouteError } from "../_lib";
 
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     if (route.use === "engine") {
       return NextResponse.json({
         available: true,
-        answer: local.answer,
+        answer: /\bsource:/i.test(local.answer) ? local.answer : `${local.answer}\nSource: MCA project-level CSR filings`,
         facts: local.understood ? local.facts : { supports: nlqCapabilities() },
         model: "built-in query engine",
         source: "deterministic",
@@ -50,10 +50,13 @@ export async function POST(request: Request) {
     // Unknown shapes can use the paid API only when explicitly enabled.
     if (process.env.CHAT_API_ENABLED === "true" && llmAvailable()) {
       try {
-        const scope = describeFilters(filters) || "All companies, all years";
-        const pack = buildChatFactPack(question, filters, scope);
+        // A year range named in the question ("FY 2022-23 to FY 2024-25") narrows the data the model sees.
+        const range = questionYearRange(question);
+        const modelFilters = Array.isArray(range) && range.length ? { ...filters, years: range } : filters;
+        const scope = describeFilters(modelFilters) || "All companies, FY 2020-21 to FY 2024-25";
+        const pack = buildChatFactPack(question, modelFilters, scope);
         const result = await cachedLlm(
-          `chat:v2:${getDataset().generatedAt}:${llmModel()}:${body.query ?? ""}:${question.toLowerCase()}`,
+          `chat:v4:${getDataset().generatedAt}:${llmModel()}:${body.query ?? ""}:${question.toLowerCase()}`,
           () => askModel(question, pack),
         );
         if (result?.text) {
@@ -70,7 +73,15 @@ export async function POST(request: Request) {
     // If the API is absent, limited or unavailable, ask for a supported query.
     return NextResponse.json({
       available: true,
-      answer: "I cannot answer that reliably from the available CSR records. Please name a company, sector, domain, state or district, and specify a metric and financial year if needed. I can calculate spend, project and company counts, comparisons, trends, averages, and company-annexure unspent CSR.",
+      answer: [
+        "# I couldn't answer that one reliably",
+        "Try naming what you want to look at (a company, state, district, industry sector or Schedule VII area) and, if needed, a financial year. For example:",
+        "- How much was spent on Health Care in FY 2024-25?",
+        "- Compare Education and Livelihood Enhancement Projects year by year",
+        "- Top 5 states for Environmental Sustainability",
+        "- Average CSR spent per project in Maharashtra",
+        "> I can work out CSR spent, project and company counts, comparisons, trends, averages, rankings and unspent CSR from company reports.",
+      ].join("\n"),
       facts: { supports: nlqCapabilities(), reason: route.reason },
       model: "local CSR retrieval", source: "deterministic", understood: false,
     });

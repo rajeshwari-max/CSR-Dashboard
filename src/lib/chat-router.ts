@@ -13,6 +13,7 @@ import { buildSummary, getDataset } from "@/lib/dataset";
 import { buildFactPack } from "@/lib/insights";
 import { findCompany, type NlqAnswer } from "@/lib/nlq";
 import { buildPolicyInsights } from "@/lib/policy";
+import { namedAreas, namedSectors } from "@/lib/local-retrieval";
 import { canScopeAnnexureFinancials } from "@/lib/annexure-scope";
 import type { Filters } from "@/types";
 
@@ -144,12 +145,29 @@ export function buildChatFactPack(question: string, filters: Filters, scope: str
     // CSR report data is optional; the pack stays valid without it.
   }
 
+  const selectionTotal = buildSummary(filters, 0).kpis.totalSpend;
+  // Growth of every major Schedule VII area, so "which areas grew fastest" has real figures.
+  pack.areaGrowth = buildSummary(filters, 14).byTheme.slice(0, 14).map((row) => {
+    const trend = buildSummary({ ...filters, themes: [row.name] }, 0).trend;
+    const first = trend[0], last = trend.at(-1);
+    return {
+      area: row.name, totalSpend: row.value, shareOfAllCsrPct: selectionTotal ? Math.round((row.value / selectionTotal) * 1000) / 10 : null,
+      firstYear: first?.year, firstYearSpend: first?.spend, latestYear: last?.year, latestYearSpend: last?.spend,
+      changePct: first && last && first.spend > 0 ? Math.round(((last.spend - first.spend) / first.spend) * 1000) / 10 : null,
+    };
+  });
+
   const entities: Record<string, unknown>[] = [];
   const describe = (label: string, f: Filters) => {
     const s = buildSummary(f, 5);
     entities.push({
       name: label,
       totalSpend: s.kpis.totalSpend, projects: s.kpis.projectCount, companies: s.kpis.companyCount,
+      shareOfAllCsrPct: selectionTotal ? Math.round((s.kpis.totalSpend / selectionTotal) * 1000) / 10 : null,
+      avgSpendPerProject: s.kpis.avgProjectSize, statesReached: s.kpis.stateCount, districtsReached: s.kpis.districtCount,
+      aspirationalDistrictSpend: s.kpis.aspirationalSpend,
+      topIndustrySectors: s.bySector.slice(0, 5).map((r) => ({ name: r.name, spend: r.value })),
+      topDistricts: s.byDistrict.slice(0, 5).map((r) => ({ name: r.name, spend: r.value })),
       yoyGrowthPct: s.kpis.yoyGrowthPct, latestYear: s.kpis.latestYear,
       trend: s.trend.map((t) => ({ year: t.year, spend: t.spend, projects: t.projects })),
       topThemes: s.byTheme.slice(0, 5).map((r) => ({ name: r.name, spend: r.value })),
@@ -158,6 +176,40 @@ export function buildChatFactPack(question: string, filters: Filters, scope: str
     });
   };
   for (const state of namedStates(question).slice(0, 4)) describe(state, { ...filters, states: [state] });
+  const areas = namedAreas(question).slice(0, 4);
+  for (const area of areas) describe(`${area} (Schedule VII area)`, { ...filters, themes: [area] });
+  // For each named area: every state's share of that area vs its share of all CSR (to spot gaps),
+  // and the states and companies whose spending on it moved most between the first and latest year.
+  const allStates = buildSummary(filters, 60).byState.filter((r) => !/^(pan india|not specified)$/i.test(r.name));
+  pack.areaDetail = areas.map((area) => {
+    const areaFilters = { ...filters, themes: [area] };
+    const areaSummary = buildSummary(areaFilters, 60);
+    const areaTotal = areaSummary.kpis.totalSpend;
+    const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
+    const stateRows = allStates.map((state) => {
+      const spend = areaSummary.byState.find((r) => r.name === state.name)?.value ?? 0;
+      return { state: state.name, areaSpend: spend, shareOfAreaPct: pct(spend, areaTotal), shareOfAllCsrPct: pct(state.value, selectionTotal), areaAsPctOfStateCsr: pct(spend, state.value) };
+    });
+    const first = areaSummary.trend[0]?.year, last = areaSummary.trend.at(-1)?.year;
+    const movers = (key: "byState" | "topCompanies") => {
+      if (!first || !last || first === last) return { up: [], down: [] };
+      const a = buildSummary({ ...areaFilters, years: [first] }, 200)[key];
+      const b = buildSummary({ ...areaFilters, years: [last] }, 200)[key];
+      const names = new Set([...a, ...b].map((r) => r.name));
+      const rows = [...names].map((name) => {
+        const from = a.find((r) => r.name === name)?.value ?? 0, to = b.find((r) => r.name === name)?.value ?? 0;
+        return { name, [first]: from, [last]: to, change: Math.round((to - from) * 100) / 100 };
+      }).sort((x, y) => y.change - x.change);
+      return { up: rows.slice(0, 6), down: rows.slice(-6).reverse().filter((r) => r.change < 0) };
+    };
+    return {
+      area, totalSpend: areaTotal, firstYear: first, latestYear: last,
+      byState: stateRows.sort((x, y) => y.shareOfAllCsrPct - x.shareOfAllCsrPct).slice(0, 36),
+      stateMovers: movers("byState"), companyMovers: movers("topCompanies"),
+      note: "areaAsPctOfStateCsr = how much of a state's own CSR goes to this area. A state whose shareOfAreaPct is well below its shareOfAllCsrPct gets less of this area than its overall CSR would suggest.",
+    };
+  });
+  for (const sector of namedSectors(question).slice(0, 3)) describe(`${sector} (industry sector)`, { ...filters, sectors: [sector] });
   for (const index of namedCompanies(question)) describe(data.companies[index].name, { ...filters, companies: [data.companies[index].id] });
   if (entities.length) pack.namedInQuestion = entities;
 

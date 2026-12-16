@@ -1,0 +1,14 @@
+# Netlify build settings for the CMS CSR Intelligence Dashboard.
+# Netlify detects Next.js and adds its Next.js runtime automatically.
+
+[build]
+  # 1) Copy the packaged CSR-report data (financials.json / partners.json from
+  #    data/extra) next to dataset.json. On Render the Docker entrypoint did this;
+  #    without it the obligation, unspent and implementing-agency sections are empty.
+  # 2) Build the app.
+  command = "node data/extra/apply.cjs data/extra data && npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "20"
+  NEXT_TELEMETRY_DISABLED = "1"
