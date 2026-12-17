@@ -535,7 +535,7 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
                   aria-hidden
                 >
                   <svg width="26" height="30" viewBox="0 0 26 30">
-                    <path d="M2 2 L2 24 L8 18.5 L12.5 28 L16.5 26.2 L12 17 L20.5 17 Z" fill="var(--c1, #82419a)" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
+                    <path d="M2 2 L2 24 L8 18.5 L12.5 28 L16.5 26.2 L12 17 L20.5 17 Z" fill="var(--c1, #7f3f97)" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
                   </svg>
                   <span className="tour-ripple" />
                 </div>

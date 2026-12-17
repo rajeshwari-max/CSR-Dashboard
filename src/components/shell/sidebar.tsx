@@ -33,7 +33,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
   return (
     <aside className={`sidebar${collapsed ? " collapsed" : ""}${mobileOpen ? " mobile-open" : ""}`}>
       <div className="sidebar-top">
-        <Image className="brand-mark brand-logo" src="/cms-logo.svg" alt="CMS logo" width={82} height={32} priority />
+        <Image className="brand-mark brand-logo" src="/cms-official-logo.png" alt="CMS logo" width={176} height={71} priority />
         <div className="brand-name">
           <small>CSR Intelligence</small>
         </div>

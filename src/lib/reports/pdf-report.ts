@@ -2,7 +2,7 @@
  * Branded CSR PDF report.
  *
  * Drawn with pdf-lib vector primitives (no headless browser), in the CMS
- * identity: purple #82419A, teal #00B698. Every figure comes from the same
+ * identity: purple #7F3F97, teal #00AC8D. Every figure comes from the same
  * summary, breakdown and insight payloads the dashboard renders, so the PDF
  * cannot disagree with the screen it was exported from.
  *
@@ -28,9 +28,9 @@ const hex = (value: string): Tuple => [
 ];
 
 const BRAND = {
-  purple: hex("#82419A"),
+  purple: hex("#7F3F97"),
   purpleDeep: hex("#5E2C72"),
-  teal: hex("#00B698"),
+  teal: hex("#00AC8D"),
   ink: hex("#1F1A2E"),
   muted: hex("#6E6880"),
   faint: hex("#9C97A9"),
@@ -43,7 +43,7 @@ const BRAND = {
   down: hex("#C2414B"),
   amber: hex("#C9821C"),
 };
-const CATEGORICAL: Tuple[] = ["#82419A", "#00B698", "#E39B2F", "#3E7CC9", "#D4577B", "#6C5BA8", "#5FC3AE", "#B3AEC0"].map(hex);
+const CATEGORICAL: Tuple[] = ["#7F3F97", "#00AC8D", "#E39B2F", "#3E7CC9", "#D4577B", "#6C5BA8", "#5FC3AE", "#B3AEC0"].map(hex);
 const MODE_COLORS: Tuple[] = [BRAND.purple, BRAND.teal, hex("#B3AEC0"), hex("#E39B2F"), hex("#3E7CC9")];
 
 const PAGE = { w: 595.28, h: 841.89 };

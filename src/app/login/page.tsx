@@ -45,7 +45,7 @@ export default function LoginPage() {
   };
 
   return <main className="login-page"><section className="login-panel" aria-labelledby="login-title">
-    <div className="login-brand"><Image className="brand-mark brand-logo" src="/cms-logo.svg" alt="CMS logo" width={82} height={32} priority /><div><span>CSR Intelligence</span></div></div>
+    <div className="login-brand"><Image className="brand-mark brand-logo" src="/cms-official-logo.png" alt="CMS logo" width={176} height={71} priority /><div><span>CSR Intelligence</span></div></div>
     <div className="login-icon"><LockKeyhole width={22} height={22} /></div>
     <p className="login-eyebrow">Secure dashboard access</p>
     <h1 id="login-title">{mode === "signin" ? "Welcome back" : "Create your account"}</h1>

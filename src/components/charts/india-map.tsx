@@ -180,7 +180,7 @@ export function IndiaMap({ data, selected, onSelect, formatValue, metricLabel, s
         <div className="flex items-center gap-2">
           <span className="font-semibold uppercase tracking-wide">{metricLabel ?? "Amount spent"}</span>
           <span className="numeric">{fmt(0)}</span>
-          <span className="h-2 w-24 rounded-full" style={{ background: "linear-gradient(90deg,#f4edf7,#ddc8e4,#b882c7,#82419a,#542566)" }} />
+          <span className="h-2 w-24 rounded-full" style={{ background: "linear-gradient(90deg,#f4edf7,#ddc8e4,#b882c7,#7f3f97,#542566)" }} />
           <span className="numeric">{fmt(max)}</span>
         </div>
         {showUnmapped && unmapped.length ? (
